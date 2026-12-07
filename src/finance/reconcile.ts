@@ -1,4 +1,4 @@
-import type { Actor, Cup, Loan, State } from '../core/model.js';
+import type { Actor, Cup, Hold, Loan, State } from '../core/model.js';
 import { manager } from '../core/access.js';
 import { found } from '../core/validate.js';
 import { depositPosition, aggregate } from './ledger.js';
@@ -27,17 +27,21 @@ function checkLoan(state: State, loan: Loan, report: Report) {
     report(loan.id,'loan_deposit','押金与借用约定不符');
   }
   if (loan.status==='open') {
-    if (endings.length || cup.loanId!==loan.id || cup.status!=='issued') {
+    if (endings.length || (cup.loanId!==loan.id && !cup.holdId) ||
+      (cup.status!=='issued' && cup.status!=='held')) {
       report(loan.id,'open_loan','未结借用与实物及收退流水不一致');
     }
   } else if (endings.length!==1 ||
     endings[0].amount!==loan.amount ||
     endings[0].kind!==(loan.status==='returned'?'refund':'forfeit')) {
     report(loan.id,'loan_ending','已结借用缺少相符的收退流水');
-  } else if (loan.status==='returned' &&
-    (endings[0].id!==loan.refundId || endings[0].stationId!==loan.returnStation ||
-      endings[0].at!==loan.returnedAt)) {
-    report(loan.id,'refund_relation','退押凭证与归还地点或时间不符');
+  } else if (loan.status==='returned') {
+    const paid=endings[0];
+    const elsewhere=loan.returnStation!==undefined&&endings[0].stationId===loan.returnStation;
+    const atTime=loan.returnedAt!==undefined&&paid.at===loan.returnedAt;
+    if (!elsewhere || !atTime || endings[0].id!==loan.refundId) {
+      report(loan.id,'refund_relation','退押凭证与归还地点或时间不符');
+    }
   }
 }
 
@@ -52,7 +56,8 @@ function checkCup(state: State, cup: Cup, report: Report) {
       report(cup.id,'issued_relation','已发放杯具缺少有效借用');
     }
   }else if(cup.loanId) {
-    report(cup.id,'loan_residue','非发放状态仍关联借用');
+    const held=Object.values(state.holds).some(x=>x.cupId===cup.id&&x.loanId===cup.loanId);
+    if(!held) report(cup.id,'loan_residue','非发放状态仍关联借用');
   }
   if(cup.transferId) {
     const transfer=state.transfers[cup.transferId];
@@ -76,6 +81,39 @@ function checkCup(state: State, cup: Cup, report: Report) {
   const used=Object.values(state.washes).filter(x=>x.status==='complete' && x.items.includes(cup.id)).length;
   if(used!==cup.cycles) {
     report(cup.id,'cycles','洗涤循环数与已结束洗涤批不符');
+  }
+}
+
+function checkHold(state: State, hold: Hold, report: Report) {
+  const cup=state.cups[hold.cupId];
+  const holdStation=state.stations[hold.holdStationId];
+  if (!cup || !holdStation || cup.marketId!==hold.marketId || holdStation.marketId!==hold.marketId) {
+    report(hold.id,'hold_relation','暂收缺少同市集杯具或暂收站');
+    return;
+  }
+  const open=['pending','verified','review','already-refunded'].includes(hold.status);
+  if (open) {
+    if (cup.status!=='held' || cup.holdId!==hold.id || cup.stationId!==hold.holdStationId) {
+      report(hold.id,'hold_physical','未处理暂收的实物不在暂收站');
+    }
+  } else {
+    if (cup.holdId) report(hold.id,'hold_residue','已终结暂收仍占用实物');
+    if (!hold.closedBy || hold.closedAt===undefined) report(hold.id,'hold_closed','终结暂收缺少处理人和时间');
+  }
+  const loan=hold.loanId?state.loans[hold.loanId]:undefined;
+  if (!loan || loan.marketId!==hold.marketId || loan.cupId!==hold.cupId) {
+    report(hold.id,'hold_loan','暂收关联的借用不存在或与实物不符');
+  }
+  if (hold.status==='already-refunded'||hold.status==='settled-elsewhere') {
+    const payment=hold.refundPaymentId?state.payments[hold.refundPaymentId]:undefined;
+    if (!payment || payment.kind!=='refund' || payment.stationId!==hold.refundStationId ||
+      (loan && payment.loanId!==loan.id)) {
+      report(hold.id,'hold_refund','已在其它柜台退款的凭证与借用或站点不符');
+    }
+  }
+  if (hold.status==='refunded') {
+    const payment=hold.refundPaymentId?state.payments[hold.refundPaymentId]:undefined;
+    if (!payment || payment.kind!=='refund') report(hold.id,'hold_refund','退款暂收缺少退款流水');
   }
 }
 
@@ -125,6 +163,9 @@ export function reconcile(state: State, actor: Actor, marketId: string) {
   }
   for(const loan of Object.values(state.loans)) {
     if(loan.marketId===marketId) checkLoan(state,loan,report);
+  }
+  for(const hold of Object.values(state.holds)) {
+    if(hold.marketId===marketId) checkHold(state,hold,report);
   }
   for(const transfer of Object.values(state.transfers)) {
     if(transfer.marketId===marketId && transfer.status==='pending') {

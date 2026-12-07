@@ -2,6 +2,7 @@ import type { Actor,State } from '../core/model.js';
 import { manager } from '../core/access.js';
 import { found } from '../core/validate.js';
 import { unbilledTrading } from '../finance/merchant.js';
+import { holdOpen } from '../sales/holds.js';
 
 export function closingDesk(state:State,who:Actor,marketId:string) {
   manager(who);
@@ -14,12 +15,13 @@ export function closingDesk(state:State,who:Actor,marketId:string) {
   const washes=relevant(state.washes).filter(row=>row.status==='washing');
   const incidents=relevant(state.incidents).filter(row=>row.state==='open');
   const recalls=relevant(state.recalls).filter(row=>row.state==='open');
+  const holds=relevant(state.holds).filter(holdOpen);
   const closed=new Set(relevant(state.closings).flatMap(row=>row.payments));
   const payments=relevant(state.payments).filter(row=>!closed.has(row.id));
   const trading=relevant(state.stations).filter(row=>row.kind==='vendor')
     .flatMap(row=>unbilledTrading(state,row.id));
   const mayClose=market.status==='open'&&state.clock>=market.ends&&
-    [loans,orders,transfers,washes,incidents,recalls,payments,trading].every(rows=>!rows.length);
+    [loans,orders,transfers,washes,incidents,recalls,holds,payments,trading].every(rows=>!rows.length);
   return {
     market,
     clock:state.clock,
@@ -32,6 +34,9 @@ export function closingDesk(state:State,who:Actor,marketId:string) {
       incidents:incidents.map(row=>({incidentId:row.id,cupId:row.cupId})),
       recalls:recalls.map(row=>({recallId:row.id,lotId:row.lotId,vendorId:row.vendorId}))
     },
+    holds:holds.map(row=>({holdId:row.id,status:row.status,cupId:row.cupId,
+      holdStationId:row.holdStationId,refundStationId:row.refundStationId,
+      closedBy:row.closedBy,openedAt:row.openedAt})),
     financial:{
       deposits:payments.map(row=>({stationId:row.stationId,paymentId:row.id,kind:row.kind})),
       sales:trading.map(row=>({orderId:row.orderId,reference:row.reference,kind:row.kind}))

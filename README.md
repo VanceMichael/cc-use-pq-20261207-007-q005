@@ -28,6 +28,11 @@
 | `relocate-inventory` | `cupId, stationId, revision, reason, verifiedCycles` |
 | `issue-cup` | `loanId, stationId, cupId, customerRef, paymentId, paymentRef` |
 | `return-cup` | `loanId, revision, cupId, stationId, customerRef, refundId, refundRef` |
+| `hold-cup` | `holdId, stationId, cupId, customerRef, note`，凭证遗失时先暂收实物 |
+| `supplement-hold` | `holdId, revision, customerRef, evidence`，`evidence` 含 `kind`（`payment` 或 `vendor-confirm`）、`reference` 及对应凭据 |
+| `adjudicate-hold` | `holdId, revision, result, note`，主管把材料判为 `verified`、`review` 或 `already-refunded` |
+| `settle-hold` | `holdId, revision, stationId, outcome, note`，`outcome` 为 `refund`、`settle-elsewhere` 或 `forfeit`；退款与没收另附 `refundId`、`refundRef` |
+| `refund-held-loan` | `holdId, loanId, revision, stationId, customerRef, refundId, refundRef`，杯在暂收站、押金在另一柜台现场付出 |
 | `forfeit-loan` | `loanId, revision, paymentId, reference, reason` |
 | `start-wash` | `batchId, stationId, cupIds` |
 | `finish-wash` | `batchId, revision, outcomes`，每项含 `cupId`、`result`，隔离时附 `reason` |
@@ -48,6 +53,8 @@
 
 归还时核对顾客凭证和杯号，退款归现场办理站。逾期由主管凭依据结清，押金没收计入责任完结但不重复记现金。杯具归还后需完成调拨、洗消和实物验收才回到可售库存。通过洗消却达到循环上限的杯具也进入隔离。
 
+顾客带走杯具却遗失取货凭证时，经办人先以 `hold-cup` 在退杯站记实物暂收：杯具进入 `held`，不进入可售、调拨或洗消，也不因只报杯号就退押，借用保持未结。顾客补交支付回单或由原经营站确认实际售卖后，用 `supplement-hold` 登记材料；服务按押金发放时间与借用轮次核对：同一轮已由其它柜台退过的，标为 `already-refunded`，上一轮旧凭据标为 `review`。主管可用 `adjudicate-hold` 改变核对结论。材料确认后，`settle-hold` 以 `refund` 退押并把实物交回洗消；已在另一柜台付清时用 `settle-elsewhere` 只结实物、不重复付款；宽限期满仍缺证则由主管以 `forfeit` 结清。暂收结案须记录实物接收站、原押金退款站和关闭人。材料齐全的来件也可在原暂收站直接走普通 `return-cup`，该办理同时关闭暂收。杯在暂收站而押金已在另一柜台现场付出的，由该柜台用 `refund-held-loan` 登记退款，暂收转为 `already-refunded` 后再由暂收站结清实物。未处理的暂收挡住闭场。
+
 押金按实际收退站结账，商品款按经营方结算。签发前确认流水清单和区间。计算佣金时按结算区间内商品款净额取整，退款可以形成负数。查询时间窗口使用左闭右开。
 
 ## 查询
@@ -56,9 +63,10 @@
 
 - `/v1/stations/{id}/inventory`、`/products`、`/pickup` 查看本站实物、商品批次与取货。
 - 同一站点下的 `/transfers?pending=true`、`/wash` 和 `/recalls` 查询调拨、洗消和召回。
+- 同一站点下的 `/holds` 查询本站暂收、缺证、待退款及已在别处付清的事项。
 - 同一站点下的 `/closing?from=0&until=120`、`/preview-bill?from=0&until=120` 和 `/bills` 查询收退对账与经营方账单。
 - `/v1/orders/{id}/receipt?customer=编号` 和 `/v1/loans/{id}/status?customer=编号` 查看成交及押金。
-- `/v1/markets/{id}/overview`、`/handover`、`/overdue`、`/cash`、`/check-sales`、`/reconcile` 查看主管工作台。
+- `/v1/markets/{id}/overview`、`/handover`、`/overdue`、`/cash`、`/check-sales`、`/reconcile`、`/holds` 查看主管工作台，`/holds` 分出缺证、已退过、待核对和可结算。
 - 同一市集下的 `/sales?from=0&until=120` 和 `/flows?from=0&until=120&width=30` 可按期间统计。
 - `/v1/cups/{id}/timeline?from=0&until=120`、`/v1/lots/{id}/timeline` 及 `/v1/journal?after=0&limit=50` 提供原实物路径、交易和办理记录。
 

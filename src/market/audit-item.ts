@@ -5,7 +5,7 @@ import { found,check } from '../core/validate.js';
 interface Event {
   at: number;
   kind: 'loan'|'return'|'forfeit'|'dispatch'|'receive'|'recall'|'wash-start'|
-    'wash-finish'|'isolation'|'resolution';
+    'wash-finish'|'isolation'|'resolution'|'hold'|'hold-settled';
   reference: string;
   station: string;
   detail?: string;
@@ -23,6 +23,14 @@ export function cupTimeline(state:State,who:Actor,cupId:string,from:number,until
     }
     const forfeit=Object.values(state.payments).find(row=>row.loanId===loan.id&&row.kind==='forfeit');
     if(forfeit) entries.push({at:forfeit.at,kind:'forfeit',reference:loan.id,station:forfeit.stationId});
+  }
+  for(const hold of Object.values(state.holds).filter(row=>row.cupId===cupId)) {
+    entries.push({at:hold.openedAt,kind:'hold',reference:hold.id,station:hold.holdStationId,
+      detail:hold.customerRef});
+    if(hold.closedAt!==undefined) {
+      entries.push({at:hold.closedAt,kind:'hold-settled',reference:hold.id,
+        station:hold.refundStationId??hold.holdStationId,detail:hold.status});
+    }
   }
   for(const transfer of Object.values(state.transfers).filter(row=>row.items.includes(cupId))) {
     entries.push({at:transfer.createdAt,kind:'dispatch',reference:transfer.id,station:transfer.source});

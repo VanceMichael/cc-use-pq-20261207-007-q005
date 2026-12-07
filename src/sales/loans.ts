@@ -5,6 +5,7 @@ import { check, found, id, only, string, unused, version } from '../core/validat
 import { planFor } from '../market/catalogue.js';
 import { advance, availableCup } from '../market/stock.js';
 import { post } from '../finance/ledger.js';
+import { activeHold } from './holds.js';
 
 export function issueCup(state: State, cmd: Command) {
   const data=cmd.data;
@@ -35,7 +36,6 @@ function openLoan(state: State, cmd: Command) {
   version(cmd.data.revision,loan.revision);
   check(loan.status==='open','loan_closed','借用已经结清');
   const cup=found(state.cups,loan.cupId,'杯具');
-  check(cup.loanId===loan.id && cup.status==='issued','loan_stock_mismatch','借用关联的杯具状态异常',500);
   return {loan,cup};
 }
 
@@ -48,6 +48,11 @@ export function returnCup(state: State, cmd: Command) {
     'wrong_cup','实物须与借用凭证一致');
   check(loan.customerRef===id(data.customerRef,'顾客收据'),'wrong_customer','顾客凭证不匹配');
   check(cmd.at<=loan.dueAt,'late_return','借用已过归还时限，需主管处理');
+  const hold=activeHold(state,cup.id);
+  check(!hold || (hold.holdStationId===at.id && hold.loanId===loan.id),
+    'hold_active','杯具仍在暂收站，请走补证或裁决办理');
+  check(cup.loanId===loan.id && (cup.status==='issued'||(hold&&cup.status==='held')),
+    'loan_stock_mismatch','借用关联的杯具状态异常',500);
   const payment=post(state,loan,at.id,'refund',id(data.refundRef,'退款凭证'),
     id(data.refundId,'流水'),cmd.at);
   loan.status='returned';
@@ -56,9 +61,19 @@ export function returnCup(state: State, cmd: Command) {
   loan.refundId=payment.id;
   loan.revision+=1;
   delete cup.loanId;
+  delete cup.holdId;
   cup.stationId=at.id;
   advance(cup,'dirty');
-  return result(loan.id,{loan,cup,payment});
+  if(hold) {
+    hold.status='refunded';
+    hold.refundStationId=at.id;
+    hold.refundPaymentId=payment.id;
+    hold.closedBy=cmd.actor.id;
+    hold.closedAt=cmd.at;
+    hold.note='材料齐全，按普通归还流程办理';
+    hold.revision+=1;
+  }
+  return result(loan.id,{loan,cup,payment,hold});
 }
 
 export function forfeitLoan(state: State, cmd: Command) {

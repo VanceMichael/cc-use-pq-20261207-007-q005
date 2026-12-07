@@ -5,7 +5,7 @@ import { depositPosition } from '../finance/ledger.js';
 import { planFor } from './catalogue.js';
 
 function bucket() {
-  return {clean:0,issued:0,dirty:0,washing:0,quarantine:0,retired:0,inTransit:0,available:0};
+  return {clean:0,issued:0,held:0,dirty:0,washing:0,quarantine:0,retired:0,inTransit:0,available:0};
 }
 
 function add(count: ReturnType<typeof bucket>, cup: Cup) {

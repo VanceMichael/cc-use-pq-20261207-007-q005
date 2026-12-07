@@ -11,6 +11,7 @@ import { BusinessError, check, id, number, object, only } from '../core/validate
 import type { Service } from '../service.js';
 import type { Accounts } from './accounts.js';
 import { stationInventory,transferList,marketOverview,loanStatus } from '../market/queries.js';
+import { marketHoldDesk,stationHoldDesk } from '../sales/holds.js';
 import { overdueDesk,washDesk } from '../fulfillment/queue.js';
 import { closingPreview,marketCash } from '../finance/closing.js';
 import { reconcile } from '../finance/reconcile.js';
@@ -137,6 +138,12 @@ function query(service:Service,user:Actor,url:URL):unknown {
     case 'stations/closing':
       queryArgs(args,['from','until']);
       return closingPreview(state,user,objectId,minute(args,'from'),minute(args,'until'));
+    case 'markets/holds':
+      queryArgs(args,[]);
+      return marketHoldDesk(state,user,objectId);
+    case 'stations/holds':
+      queryArgs(args,[]);
+      return stationHoldDesk(state,user,objectId);
     case 'markets/overview':
       queryArgs(args,[]);
       return marketOverview(state,user,objectId);

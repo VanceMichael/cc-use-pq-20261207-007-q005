@@ -32,7 +32,7 @@ export interface Plan {
   washLimit: number;
   currency: 'CNY';
 }
-export type CupStatus = 'clean' | 'issued' | 'dirty' | 'washing' | 'quarantine' | 'retired';
+export type CupStatus = 'clean' | 'issued' | 'held' | 'dirty' | 'washing' | 'quarantine' | 'retired';
 export interface Cup {
   id: string;
   marketId: string;
@@ -44,6 +44,7 @@ export interface Cup {
   loanId?: string;
   transferId?: string;
   batchId?: string;
+  holdId?: string;
 }
 export interface Loan {
   id: string;
@@ -60,6 +61,37 @@ export interface Loan {
   returnStation?: string;
   returnedAt?: number;
   refundId?: string;
+}
+export interface HoldEvidence {
+  kind: 'payment' | 'refund-paid' | 'vendor-confirm' | 'manager-review';
+  stationId: string;
+  originStationId?: string;
+  actorId: string;
+  at: number;
+  reference: string;
+  paymentId?: string;
+  loanId?: string;
+  refundAt?: number;
+  result: 'verified' | 'already-refunded' | 'review';
+  note?: string;
+}
+export interface Hold {
+  id: string;
+  marketId: string;
+  holdStationId: string;
+  cupId: string;
+  customerRef: string;
+  loanId?: string;
+  status: 'pending' | 'verified' | 'review' | 'already-refunded' |
+    'refunded' | 'settled-elsewhere' | 'forfeited';
+  evidence: HoldEvidence[];
+  refundStationId?: string;
+  refundPaymentId?: string;
+  closedBy?: string;
+  closedAt?: number;
+  note?: string;
+  openedAt: number;
+  revision: number;
 }
 export interface Payment {
   id: string;
@@ -126,6 +158,7 @@ export interface State {
   cups: Record<string,Cup>;
   loans: Record<string,Loan>;
   payments: Record<string,Payment>;
+  holds: Record<string,Hold>;
   transfers: Record<string,Transfer>;
   washes: Record<string,WashBatch>;
   incidents: Record<string,Incident>;
@@ -146,6 +179,7 @@ export function empty(): State {
     cups: {},
     loans: {},
     payments: {},
+    holds: {},
     transfers: {},
     washes: {},
     incidents: {},

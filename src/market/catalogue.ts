@@ -3,6 +3,7 @@ import { result } from '../core/model.js';
 import type { Command, State } from '../core/model.js';
 import { manager } from '../core/access.js';
 import { check, choice, found, id, number, only, string, unused } from '../core/validate.js';
+import { holdOpen } from '../sales/holds.js';
 
 export function createMarket(state: State, cmd: Command) {
   manager(cmd.actor);
@@ -93,6 +94,8 @@ export function closeMarket(state: State, cmd: Command) {
     'open_orders','还有未取或未取消的订单');
   check(!Object.values(state.recalls).some(x=>x.marketId===market.id&&x.state==='open'),
     'open_recalls','仍有召回事项');
+  const openHolds=Object.values(state.holds).filter(x=>x.marketId===market.id && holdOpen(x));
+  check(!openHolds.length,'open_holds','仍有未处理的暂收事项：'+openHolds.map(x=>x.id).join('、'));
   check(!Object.values(state.stations).some(x=>x.marketId===market.id&&x.kind==='vendor'&&
     unbilledTrading(state,x.id).length),'open_merchant_bills','仍有未结算商品款');
   const booked= new Set(Object.values(state.closings).flatMap(x=>x.payments));

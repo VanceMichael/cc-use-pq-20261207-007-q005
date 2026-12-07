@@ -9,6 +9,7 @@ import type { Store } from './core/store.js';
 import { addPlan,addStation,createMarket,openMarket,closeMarket } from './market/catalogue.js';
 import { registerCups,startTransfer,receiveTransfer,cancelTransfer,relocateInventory } from './market/stock.js';
 import { issueCup,returnCup,forfeitLoan } from './sales/loans.js';
+import { holdCup,supplementHold,adjudicateHold,settleHold,refundHeldLoan } from './sales/holds.js';
 import { startWash,finishWash,isolateCup,resolveIncident } from './fulfillment/washing.js';
 import { signClosing } from './finance/closing.js';
 
@@ -37,6 +38,11 @@ const actions=new Map<string,(state:State,cmd:Command)=>Result>([
   ['relocate-inventory',relocateInventory],
   ['issue-cup',issueCup],
   ['return-cup',returnCup],
+  ['hold-cup',holdCup],
+  ['supplement-hold',supplementHold],
+  ['adjudicate-hold',adjudicateHold],
+  ['settle-hold',settleHold],
+  ['refund-held-loan',refundHeldLoan],
   ['forfeit-loan',forfeitLoan],
   ['start-wash',startWash],
   ['finish-wash',finishWash],
